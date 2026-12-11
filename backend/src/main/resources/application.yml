@@ -1,0 +1,105 @@
+spring:
+  application:
+    name: rated-play-api
+  threads:
+    virtual:
+      enabled: true          # Java 21 virtual threads for request handling
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ratedplay}
+    username: ${DB_USER:ratedplay}
+    password: ${DB_PASSWORD:ratedplay}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}   # per pod; keep pods x pool below Postgres/PgBouncer limits
+      minimum-idle: 5
+      connection-timeout: 3000
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        linger.ms: 5
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER:https://auth.ratedplay.local}
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus, info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+ratedplay:
+  rating:
+    algorithm-version: glicko2-v1
+    tau: 0.5
+    win-weight: 0.75
+    active-team-strategy: AVERAGE        # flip to WEAKER_WEIGHTED after the A/B (spec §3.3)
+    weaker-partner-weight: 0.6
+    provisional-games: 12
+    established-games: 41
+    established-session-cap: 60
+    band-overlap: 50
+    rusty-after-days: 60
+    promotion-floor-days: 30
+    promotion-streak-sessions: 2
+    consumers: 3
+  schedule:
+    restarts: 2000
+  booking:
+    payment-hold: 10m
+    waitlist-offer: 30m
+    full-refund-before: 24h
+    credit-before: 6h
+  scoring:
+    confirm-timeout: 10m
+    max-points: 15
+  kafka:
+    replicas: ${KAFKA_REPLICAS:3}      # set 1 for the local single-broker compose
+  outbox:
+    batch-size: 200
+    poll-interval-ms: 500
+  checkin:
+    secret: ${CHECKIN_SECRET}
+  stripe:
+    api-key: ${STRIPE_API_KEY}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET}
+  # Uncomment to route read-only transactions to a replica:
+  # datasource:
+  #   replica:
+  #     jdbc-url: ${DB_REPLICA_URL}
+  #     username: ${DB_USER}
+  #     password: ${DB_PASSWORD}
+  #     maximum-pool-size: 30
