@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rated Play</title>
+<meta name="claude:search" content="A playable prototype of a rated social badminton app. Pick four to eight players, run a rotation session round by round, enter or simulate scores, and watch Glicko-2 ratings, confidence and bands update in an animated reveal. Sky-blue sports styling, like a club league tracker or padel-style level system.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sky:#4fb3e8;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e8f1fa);--mut:light-dark(#5a6b80,#93a6bb);--card:light-dark(#f3f8fc,#122238);--line:light-dark(#dce7f0,#1f3350);--org:#ff7a1a;--win:light-dark(#0f8a4e,#4fd18f);--loss:light-dark(#c4362b,#ff8a7d);--band:light-dark(#4fb3e8,#123a5a);--onband:light-dark(#0b2540,#e8f1fa)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+button.pri{background:var(--org);border-color:var(--org);color:#fff}
+button.ghost{border-color:transparent;background:transparent}
+input,select{min-height:44px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 18px}
+.card{background:var(--card);border-radius:16px;padding:18px}
+.mut{color:var(--mut)}.sm{font-size:13px}
+.tag{display:inline-block;font-size:13px;padding:2px 9px;border-radius:99px;background:var(--line);color:var(--ink);white-space:nowrap}
+.tag.o{background:var(--org);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{background:var(--band);color:var(--onband);padding:22px 0 20px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px}
+header h1{font-size:clamp(32px,6vw,46px)}
+header p{margin:6px 0 0;max-width:56ch}
+#steps{display:flex;gap:6px;flex-wrap:wrap}
+#steps span{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.35)}
+#steps span.on{background:var(--org);color:#fff}
+</style>
+<header><div class="wrap"><div><h1>Rated Play</h1><p>Six games in two hours, everyone at your level. A hands-on prototype running the real scheduler and Glicko-2 engine.</p></div>
+<div id="steps"><span data-s="club">1 Club</span><span data-s="live">2 Live session</span><span data-s="reveal">3 Rating reveal</span></div></div></header>
+<style>
+main{padding:22px 0 40px}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.prow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.prow:last-child{border-bottom:0}
+.chk{width:24px;height:24px;accent-color:var(--org)}
+.big{font-family:Outfit;font-size:22px;font-weight:600}
+.conf{height:5px;border-radius:3px;background:var(--line);margin-top:4px;width:120px}
+.conf i{display:block;height:100%;border-radius:3px;background:var(--sky)}
+.spark{display:block}
+.opts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:84px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.court{background:var(--band);color:var(--onband);border-radius:16px;padding:18px}
+.teams{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;margin:14px 0}
+.team{background:rgba(255,255,255,.4);border-radius:12px;padding:12px;text-align:center}
+.team b{display:block;font-family:Outfit;font-size:19px}
+.score{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px}
+.score button{min-width:44px;padding:0;background:rgba(255,255,255,.6);border:0;font-size:20px}
+.score output{font-family:Outfit;font-size:40px;font-weight:600;min-width:56px;text-align:center}
+.rot{display:grid;grid-template-columns:34px minmax(0,1fr) 58px minmax(0,1fr);gap:8px;padding:8px 4px;border-bottom:1px solid var(--line);font-size:14px;align-items:center}
+.rot.cur{background:var(--card);border-radius:8px;font-weight:500}
+.rot .rs{grid-column:2/-1;font-size:13px;color:var(--mut);margin-top:-4px}
+.err{color:var(--loss);font-size:14px;min-height:20px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 4px;text-align:left;border-bottom:1px solid var(--line)}th{font-weight:500;color:var(--mut)}
+.rv{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.rv .card{animation:pop .5s both}
+@keyframes pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.bar{display:grid;grid-template-columns:62px minmax(0,1fr) 50px;gap:8px;align-items:center;font-size:13px;padding:2px 0}
+.bar .t{position:relative;height:9px;background:var(--line);border-radius:3px}
+.bar .t:after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--mut)}
+.bar .t i{position:absolute;top:0;bottom:0;border-radius:3px}
+dialog{border:0;border-radius:16px;padding:20px;max-width:520px;width:calc(100% - 32px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(5,15,30,.55)}
+.q{display:grid;gap:4px;margin-bottom:10px}.q label{font-size:14px;font-weight:500}
+</style>
+<main><div class="wrap" id="app"></div></main>
+<dialog id="dlg"></dialog>
+<script>
+{
+const E=(()=>{
+const SC=173.7178,C=1500;
+const P={tau:.5,minRd:30,maxRd:350,vol:.06,winW:.75,prov:12,est:41,cap:60};
+const g=phi=>1/Math.sqrt(1+3*phi*phi/(Math.PI*Math.PI));
+const ex=(mu,mj,gg)=>1/(1+Math.exp(-gg*(mu-mj)));
+function glicko(r,rd,sig,opps){
+ const mu=(r-C)/SC,phi=rd/SC;
+ if(!opps.length){return{r,rd:Math.sqrt(phi*phi+sig*sig)*SC,sig,c:[],e:[]}}
+ const G=[],Ex=[];let vi=0,sum=0;
+ opps.forEach((o,i)=>{G[i]=g(o.rd/SC);Ex[i]=ex(mu,(o.r-C)/SC,G[i]);vi+=G[i]*G[i]*Ex[i]*(1-Ex[i]);sum+=G[i]*(o.s-Ex[i]);});
+ const v=1/vi,d=v*sum,a=Math.log(sig*sig),p2=phi*phi,d2=d*d,t=P.tau;
+ const f=x=>{const e=Math.exp(x),den=p2+v+e;return e*(d2-p2-v-e)/(2*den*den)-(x-a)/(t*t)};
+ let A=a,B;if(d2>p2+v)B=Math.log(d2-p2-v);else{let k=1;while(f(a-k*t)<0)k++;B=a-k*t}
+ let fA=f(A),fB=f(B),n=0;
+ while(Math.abs(B-A)>1e-6&&n++<100){const Cc=A+(A-B)*fA/(fB-fA),fC=f(Cc);if(fC*fB<=0){A=B;fA=fB}else fA/=2;B=Cc;fB=fC}
+ const ns=Math.exp(A/2),ps=Math.sqrt(p2+ns*ns),np=1/Math.sqrt(1/(ps*ps)+1/v);
+ const c=opps.map((o,i)=>np*np*G[i]*(o.s-Ex[i])*SC);
+ return{r:r+c.reduce((x,y)=>x+y,0),rd:np*SC,sig:ns,c,e:Ex};
+}
+const actual=(o,x)=>P.winW*(o>x?1:0)+(1-P.winW)*o/(o+x);
+const team=(mode,a,b)=>mode==='weak'?.6*Math.min(a,b)+.4*Math.max(a,b):(a+b)/2;
+// pre: {id:{r,rd,sig,n}}, games: [{a:[id,id],b:[id,id],sa,sb,round}]
+function rateSession(pre,games,mode='avg'){
+ const out={};
+ const ids=new Set();games.forEach(x=>[...x.a,...x.b].forEach(i=>ids.add(i)));
+ ids.forEach(id=>{
+  const me=pre[id],opps=[],meta=[];
+  games.filter(x=>x.a.includes(id)||x.b.includes(id)).forEach(x=>{
+   const onA=x.a.includes(id),own=onA?x.a:x.b,opp=onA?x.b:x.a,os=onA?x.sa:x.sb,ps=onA?x.sb:x.sa;
+   const crd=Math.sqrt((pre[opp[0]].rd**2+pre[opp[1]].rd**2)/2);
+   const effR=me.r+team(mode,pre[opp[0]].r,pre[opp[1]].r)-team(mode,pre[own[0]].r,pre[own[1]].r);
+   const s=actual(os,ps);opps.push({r:effR,rd:crd,s});meta.push({round:x.round,s,won:os>ps,score:os+'–'+ps});
+  });
+  const res=glicko(me.r,me.rd,me.sig,opps);
+  let raw=res.r-me.r;const capped=me.n>=P.est&&Math.abs(raw)>P.cap;const k=capped?P.cap/Math.abs(raw):1;
+  out[id]={before:me.r,after:me.r+raw*k,rd:Math.min(P.maxRd,Math.max(P.minRd,res.rd)),sig:res.sig,n:me.n+opps.length,capped,
+   games:meta.map((m,i)=>({...m,e:res.e[i],d:res.c[i]*k}))};
+ });
+ return out;
+}
+const conf=rd=>Math.round((P.maxRd-Math.min(P.maxRd,Math.max(P.minRd,rd)))/(P.maxRd-P.minRd)*100);
+const BANDS=[['E','Newcomer',-1e9,1200],['D','Social',1200,1400],['C','Intermediate',1400,1600],['B','Advanced',1600,1800],['A','Competitive',1800,2000],['Open','Elite',2000,1e9]];
+const band=r=>BANDS.find(b=>r>=b[2]&&r<b[3]);
+// schedules
+const SIX=[[[1,4],[2,3],[5,6]],[[2,5],[1,3],[4,6]],[[3,6],[1,2],[4,5]],[[1,5],[2,6],[3,4]],[[2,6],[1,4],[3,5]],[[3,4],[1,6],[2,5]],[[1,6],[2,4],[3,5]],[[2,4],[1,5],[3,6]],[[3,5],[1,4],[2,6]]];
+function solve(n,R,restarts=400){
+ if(n===6&&R===9)return SIX.map(([rest,a,b],i)=>({round:i+1,rest,a,b}));
+ const fours=[];for(let a=1;a<=n;a++)for(let b=a+1;b<=n;b++)for(let c=b+1;c<=n;c++)for(let d=c+1;d<=n;d++)fours.push([a,b,c,d]);
+ let seed=31*n+R;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x7fffffff};
+ let best=null,bc=Infinity;
+ for(let t=0;t<restarts;t++){
+  const gm=Array(n+1).fill(0),pr=Array(n+1).fill(0),rr=Array(n+1).fill(0),pt=[...Array(n+1)].map(()=>Array(n+1).fill(0)),op=[...Array(n+1)].map(()=>Array(n+1).fill(0));
+  const plan=[];let cost=0;
+  for(let i=1;i<=R;i++){
+   const tgt=i*4/n;let bestO=null,bcO=Infinity,ties=0;
+   for(const f of fours)for(const sp of [[[f[0],f[1]],[f[2],f[3]]],[[f[0],f[2]],[f[1],f[3]]],[[f[0],f[3]],[f[1],f[2]]]]){
+    let c=0;for(let s=1;s<=n;s++){const pl=f.includes(s),ga=gm[s]+(pl?1:0);c+=100*(ga-tgt)**2;if(pl){if(pr[s]>=4)c+=15*(pr[s]-3)}else if(rr[s]>0)c+=25*rr[s]}
+    const pa=pt[sp[0][0]][sp[0][1]],pb=pt[sp[1][0]][sp[1][1]];c+=40*(pa*(pa+1)+pb*(pb+1));
+    for(const x of sp[0])for(const y of sp[1])c+=6*op[x][y];
+    if(c<bcO-1e-9){bcO=c;bestO=sp;ties=1}else if(Math.abs(c-bcO)<=1e-9){ties++;if(rnd()*ties<1)bestO=sp}
+   }
+   const [a,b]=bestO,rest=[];for(let s=1;s<=n;s++){const pl=a.includes(s)||b.includes(s);if(pl){gm[s]++;pr[s]++;rr[s]=0}else{rest.push(s);rr[s]++;pr[s]=0}}
+   pt[a[0]][a[1]]++;pt[a[1]][a[0]]++;pt[b[0]][b[1]]++;pt[b[1]][b[0]]++;for(const x of a)for(const y of b){op[x][y]++;op[y][x]++}
+   plan.push({round:i,rest,a,b});cost+=bcO;
+  }
+  let mn=1e9,mx=0,never=0;for(let s=1;s<=n;s++){mn=Math.min(mn,gm[s]);mx=Math.max(mx,gm[s]);for(let u=s+1;u<=n;u++)if(!pt[s][u])never++}
+  cost+=100*(mx-mn)+20*never;if(cost<bc){bc=cost;best=plan}
+ }
+ return best;
+}
+// Climb: standings = seats best->worst
+function climbNext(round,n,history,standings){
+ const rests=Array(n+1).fill(0),gms=Array(n+1).fill(0),last=history.length?history[history.length-1].rest:[];
+ history.forEach(h=>{for(let s=1;s<=n;s++){if(h.rest.includes(s))rests[s]++;else gms[s]++}});
+ const order=[...standings].sort((x,y)=>(last.includes(x)?1:0)-(last.includes(y)?1:0)||rests[x]-rests[y]||gms[y]-gms[x]||standings.indexOf(x)-standings.indexOf(y));
+ const rest=order.slice(0,n-4),on=standings.filter(s=>!rest.includes(s));
+ return{round,rest,a:[on[0],on[3]],b:[on[1],on[2]]};
+}
+return{glicko,rateSession,conf,band,BANDS,solve,climbNext,actual,P};
+})();
+
+
+const KEY='ratedplay.v1';
+const SAMPLE=[['Aisha',1580,60],['Ben',1545,48],['Chloe',1510,30],['Dev',1490,9],['Emma',1455,52],['Farid',1420,4],['Grace',1625,70],['Hiro',1395,22]];
+const rdFor=n=>n<12?220:n<41?110:65;
+const fresh=()=>({players:SAMPLE.map(([name,r,n],i)=>({id:'p'+i,name,r,rd:rdFor(n),sig:.06,n,hist:[r],pick:i<6})),mode:'ladder',rounds:9,screen:'club',session:null,result:null,week:1});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))||fresh()}catch(e){S=fresh()}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P=id=>S.players.find(p=>p.id===id);
+const nm=id=>esc(P(id).name);
+const R=x=>Math.round(x);
+function spark(h){if(h.length<2)return'';const w=120,ht=30,mn=Math.min(...h)-5,mx=Math.max(...h)+5;const pts=h.map((v,i)=>`${(i/(h.length-1)*w).toFixed(1)},${(ht-(v-mn)/(mx-mn)*ht).toFixed(1)}`).join(' ');return`<svg class="spark" width="${w}" height="${ht}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--sky)" stroke-width="2"/></svg>`}
+
+function club(){
+ const picked=S.players.filter(p=>p.pick).length;
+ const sorted=[...S.players].sort((a,b)=>b.r-a.r);
+ return`<div class="grid"><section class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="font-size:26px">Your club · week ${S.week}</h2><span class="sm mut">Sample players to start</span></div>
+ <p class="mut sm" style="margin:6px 0 8px">Tick who's playing tonight (4 to 8). Seat 1 is the highest rated.</p>
+ ${sorted.map(p=>{const b=E.band(p.r);return`<div class="prow"><input type="checkbox" class="chk" data-pick="${p.id}" ${p.pick?'checked':''} aria-label="Play ${esc(p.name)}">
+ <div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(p.name)}</b><span class="tag">${b[0]} · ${b[1]}</span>${p.n<12?'<span class="tag o">Provisional</span>':''}</div>
+ <div class="sm mut">${p.n} games · confidence ${E.conf(p.rd)}%</div><div class="conf"><i style="width:${E.conf(p.rd)}%"></i></div></div>
+ <div style="text-align:right"><div class="big">${R(p.r)}</div>${spark(p.hist.slice(-10))}</div></div>`}).join('')}
+ <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><button id="add">Add a player</button><button class="ghost" id="reset">Reset everything</button></div></section>
+ <section><div class="card"><h2 style="font-size:22px">Tonight's session</h2>
+ <div class="opts"><div class="seg" role="group" aria-label="Mode"><button data-mode="ladder" class="${S.mode==='ladder'?'on':''}">Ladder</button><button data-mode="climb" class="${S.mode==='climb'?'on':''}">Climb</button></div>
+ <label class="sm">Rounds <select id="rounds">${[6,7,8,9,10,12].map(n=>`<option ${n===S.rounds?'selected':''}>${n}</option>`).join('')}</select></label></div>
+ <p class="sm mut" style="margin:0 0 12px">${S.mode==='ladder'?'Ladder: a fixed, balanced rotation. Everyone mixes with everyone.':'Climb: each round is re-paired from live standings, 1st and 4th against 2nd and 3rd.'}</p>
+ <div class="big" style="margin-bottom:4px">${picked} players</div><p class="sm mut" style="margin:0 0 14px">${picked>=4&&picked<=8?`About ${Math.round(S.rounds*4/picked*10)/10} games each, ${S.rounds} rounds on one court.`:'Pick between 4 and 8 players.'}</p>
+ <button class="pri" id="start" style="width:100%">Start session</button><div class="err" id="serr"></div></div>
+ <div class="card" style="margin-top:18px"><h3 style="font-size:18px;margin-bottom:6px">How ratings work here</h3><p class="sm mut" style="margin:0">Glicko-2 shown as an Elo-style number. A game's result blends win/loss (75%) with your share of points (25%), so close losses to stronger pairs cost little. The whole session is rated at once against your pre-session rating. New players move fast, established ones are capped at ±60 a session.</p></div></section></div>`;
+}
+function startSession(){
+ const ids=S.players.filter(p=>p.pick).sort((a,b)=>b.r-a.r).map(p=>p.id);
+ if(ids.length<4||ids.length>8){$('serr').textContent='Pick between 4 and 8 players.';return}
+ const n=ids.length;let plan;
+ if(S.mode==='ladder')plan=E.solve(n,S.rounds);else plan=[E.climbNext(1,n,[],ids.map((_,i)=>i+1))];
+ S.session={seats:ids,mode:S.mode,total:S.rounds,games:plan.map(g=>toGame(g,ids)),cur:0,draft:[0,0]};
+ S.screen='live';save();draw();
+}
+const toGame=(g,ids)=>({round:g.round,a:g.a.map(s=>ids[s-1]),b:g.b.map(s=>ids[s-1]),rest:g.rest.map(s=>ids[s-1]),sa:null,sb:null});
+function standings(){const s=S.session,acc={};s.seats.forEach(id=>acc[id]={id,w:0,p:0,pf:0,pa:0});
+ s.games.filter(g=>g.sa!=null).forEach(g=>{g.a.forEach(i=>t(acc[i],g.sa,g.sb));g.b.forEach(i=>t(acc[i],g.sb,g.sa))});
+ function t(a,o,x){a.w+=o>x?1:0;a.p++;a.pf+=o;a.pa+=x}
+ return Object.values(acc).sort((x,y)=>y.w-x.w||(y.pf-y.pa)-(x.pf-x.pa)||y.pf-x.pf||s.seats.indexOf(x.id)-s.seats.indexOf(y.id));}
+function live(){
+ const s=S.session,g=s.games[s.cur];
+ const tr=(ids)=>ids.map(nm).join(' & ');
+ const rows=[];for(let i=0;i<s.total;i++){const x=s.games[i];rows.push(x?`<div class="rot ${i===s.cur?'cur':''}"><span>${x.round}</span><span>${tr(x.a)}</span><span style="text-align:center;font-weight:600">${x.sa!=null?x.sa+'–'+x.sb:(i===s.cur?'now':'vs')}</span><span>${tr(x.b)}</span>${x.rest.length?`<span class="rs">Resting: ${x.rest.map(nm).join(', ')}</span>`:''}</div>`:`<div class="rot"><span>${i+1}</span><span class="mut" style="grid-column:2/-1">Paired from standings after round ${i}</span></div>`)}
+ const st=standings();
+ return`<div class="grid"><section><div class="court"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><h2 style="font-size:28px">Round ${g.round} of ${s.total}</h2><span class="tag">${s.mode==='ladder'?'Ladder':'Climb'} · first to 15</span></div>
+ <div class="teams"><div class="team"><b>${tr(g.a)}</b><div class="score"><button data-d="0,-1" aria-label="Team A minus">−</button><output>${s.draft[0]}</output><button data-d="0,1" aria-label="Team A plus">+</button></div></div><span class="big">vs</span>
+ <div class="team"><b>${tr(g.b)}</b><div class="score"><button data-d="1,-1" aria-label="Team B minus">−</button><output>${s.draft[1]}</output><button data-d="1,1" aria-label="Team B plus">+</button></div></div></div>
+ ${g.rest.length?`<p style="margin:0 0 12px">Resting: ${g.rest.map(nm).join(', ')}</p>`:''}
+ <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="pri" id="confirm">Confirm score</button><button id="sim">Simulate this game</button><button id="simall">Simulate the rest</button></div><div class="err" id="gerr" style="margin-top:8px"></div></div>
+ <div class="card" style="margin-top:18px"><h3 style="font-size:18px;margin-bottom:6px">Rotation</h3>${rows.join('')}</div></section>
+ <section class="card"><h3 style="font-size:18px;margin-bottom:8px">Live standings</h3><table><thead><tr><th>#</th><th>Player</th><th>W–L</th><th>+/−</th></tr></thead><tbody>
+ ${st.map((r,i)=>`<tr><td>${i+1}</td><td>${nm(r.id)} <span class="mut sm">${R(P(r.id).r)}</span></td><td>${r.w}–${r.p-r.w}</td><td>${r.pf-r.pa>0?'+':''}${r.pf-r.pa}</td></tr>`).join('')}</tbody></table>
+ <p class="sm mut" style="margin:12px 0 0">Ratings don't move during the session. Everything is applied once at the end.</p>
+ <button class="ghost" id="abandon" style="margin-top:10px">Abandon session</button></section></div>`;
+}
+function simScore(g){const ra=(P(g.a[0]).r+P(g.a[1]).r)/2,rb=(P(g.b[0]).r+P(g.b[1]).r)/2,pa=1/(1+10**((rb-ra)/400));const aw=Math.random()<pa;const gap=Math.abs(pa-.5);const lose=Math.max(2,Math.min(14,Math.round(13-gap*18+(Math.random()*6-3))));return aw?[15,lose]:[lose,15]}
+function record(a,b){const s=S.session,err=$('gerr');
+ if(a===b){err.textContent='Games can\'t end tied. Play a sudden point.';return false}
+ if(a>15||b>15||a<0||b<0){err.textContent='Scores run from 0 to 15.';return false}
+ const g=s.games[s.cur];g.sa=a;g.sb=b;s.draft=[0,0];
+ if(s.cur+1>=s.total){finish();return true}
+ if(s.mode==='climb'){const hist=s.games.map(x=>({rest:x.rest.map(id=>s.seats.indexOf(id)+1)}));const stand=standings().map(r=>s.seats.indexOf(r.id)+1);s.games.push(toGame(E.climbNext(s.cur+2,s.seats.length,hist,stand),s.seats))}
+ s.cur++;return true}
+function finish(){const s=S.session,pre={};
+ s.seats.forEach(id=>{const p=P(id);pre[id]={r:p.r,rd:p.rd,sig:p.sig,n:p.n}});
+ const games=s.games.map(g=>({a:g.a,b:g.b,sa:g.sa,sb:g.sb,round:g.round}));
+ const out=E.rateSession(pre,games);
+ S.result={out,order:s.seats,stand:standings().map(r=>r.id)};
+ s.seats.forEach(id=>{const p=P(id),o=out[id];p.r=o.after;p.rd=o.rd;p.sig=o.sig;p.n=o.n;p.hist.push(o.after)});
+ S.session=null;S.screen='reveal';save();draw();}
+function reveal(){const {out,order,stand}=S.result;
+ const mvp=order.map(id=>({id,x:out[id].games.reduce((t,g)=>t+g.s-g.e,0)})).sort((a,b)=>b.x-a.x)[0].id;
+ return`<div style="display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:16px"><div><h2 style="font-size:32px">Rating reveal</h2><p class="mut" style="margin:4px 0 0">Winner on the night: <b style="color:var(--ink)">${nm(stand[0])}</b> · Session MVP (most above expectation): <b style="color:var(--ink)">${nm(mvp)}</b></p></div><button class="pri" id="next">Next week</button></div>
+ <div class="rv">${[...order].sort((a,b)=>(out[b].after-out[b].before)-(out[a].after-out[a].before)).map((id,k)=>{const o=out[id],d=o.after-o.before,b0=E.band(o.before),b1=E.band(o.after),p=P(id);
+ return`<div class="card" style="animation-delay:${k*120}ms"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-family:Outfit;font-size:20px">${nm(id)}</b>${o.n<12?`<span class="tag o">Provisional ${o.n}/12</span>`:o.capped?'<span class="tag">Capped ±60</span>':''}</div>
+ <div style="display:flex;align-items:baseline;gap:10px;margin:6px 0"><span class="mut">${R(o.before)} →</span><span style="font-family:Outfit;font-size:38px;font-weight:600">${R(o.after)}</span><span style="font-weight:600;color:${d>=0?'var(--win)':'var(--loss)'}">${d>=0?'+':''}${R(d)}</span></div>
+ <div class="sm mut" style="margin-bottom:8px">Confidence ${E.conf(o.rd)}% · ${b1[1]}${b1[0]!==b0[0]?` <span class="tag o">${E.BANDS.indexOf(b1)>E.BANDS.indexOf(b0)?'Up':'Down'} to ${b1[0]}</span>`:''}${b1[0]!=='Open'?` · ${Math.ceil(b1[3]-o.after)} to next band`:''}</div>
+ ${o.games.map(g=>{const w=Math.min(50,Math.abs(g.d)/60*50);return`<div class="bar"><span class="mut">Rd ${g.round} ${g.score}</span><div class="t"><i style="${g.d>=0?'left:50%':'right:50%'};width:${w}%;background:${g.d>=0?'var(--win)':'var(--loss)'}"></i></div><span style="text-align:right;font-weight:500;color:${g.d>=0?'var(--win)':'var(--loss)'}">${g.d>=0?'+':''}${g.d.toFixed(1)}</span></div>`}).join('')}
+ <div class="sm mut" style="margin-top:6px">Expected to win ${R(o.games.reduce((t,g)=>t+g.e,0)/o.games.length*100)}% of games on average.</div></div>`}).join('')}</div>`;}
+const QS=[['years','How long have you played regularly?',[['UNDER_1','Under a year',0],['ONE_TO_3','1 to 3 years',120],['THREE_TO_10','3 to 10 years',220],['OVER_10','Over 10 years',280]]],
+['league','Do you play in a league or club team?',[['NONE','No',0],['SOCIAL','Social league',80],['LOWER','Lower division',180],['UPPER','Upper division',300],['NATIONAL','National level',450]]],
+['clear','Can you consistently hit a backhand clear to the back line?',[['N','Not yet',0],['Y','Yes',120]]],
+['form','In doubles, how do you play?',[['SBS','Side by side',0],['MIX','A bit of both',40],['ROT','Rotational attack and defence',90]]],
+['tour','Played a tournament in the last 2 years?',[['N','No',0],['Y','Yes',60]]],
+['win','Win rate against your regular group?',[['LT30','Under 30%',-60],['MID','30 to 50%',0],['HI','50 to 70%',40],['TOP','Over 70%',80]]]];
+function addDialog(){const d=$('dlg');d.innerHTML=`<form method="dialog" id="qf"><h2 style="font-size:24px;margin-bottom:4px">New player</h2><p class="sm mut" style="margin:0 0 12px">Six questions, no "rate yourself 1 to 10". The answers set a starting rating with low confidence.</p>
+ <div class="q"><label for="qn">Name</label><input id="qn" maxlength="20" autocomplete="off"></div>
+ ${QS.map(([k,q,o])=>`<div class="q"><label for="q_${k}">${q}</label><select id="q_${k}">${o.map(x=>`<option value="${x[2]}">${x[1]}</option>`).join('')}</select></div>`).join('')}
+ <div class="err" id="qerr"></div><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" id="qc">Cancel</button><button class="pri" id="qs">Add player</button></div></form>`;
+ d.showModal();$('qc').onclick=()=>d.close();$('qn').oninput=()=>$('qerr').textContent='';
+ $('qf').onsubmit=e=>{e.preventDefault();const name=$('qn').value.trim();if(!name){$('qerr').textContent='Enter a name first.';return}
+  const r=Math.max(1000,Math.min(2000,1100+QS.reduce((t,[k])=>t+Number($('q_'+k).value),0)));
+  S.players.push({id:'p'+Date.now(),name,r,rd:300,sig:.06,n:0,hist:[r],pick:false});save();d.close();draw();}}
+function draw(){document.querySelectorAll('#steps span').forEach(x=>x.classList.toggle('on',x.dataset.s===S.screen));
+ const app=$('app');app.innerHTML=S.screen==='club'?club():S.screen==='live'?live():reveal();bind();window.scrollTo({top:0})}
+function bind(){
+ document.querySelectorAll('[data-pick]').forEach(c=>c.onchange=()=>{P(c.dataset.pick).pick=c.checked;save();draw()});
+ document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;save();draw()});
+ if($('rounds'))$('rounds').onchange=e=>{S.rounds=+e.target.value;save();draw()};
+ if($('start'))$('start').onclick=startSession;
+ if($('add'))$('add').onclick=addDialog;
+ if($('reset'))$('reset').onclick=()=>{S=fresh();save();draw()};
+ document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const [i,dv]=b.dataset.d.split(',').map(Number),s=S.session;s.draft[i]=Math.max(0,Math.min(15,s.draft[i]+dv));save();draw()});
+ if($('confirm'))$('confirm').onclick=()=>{const [a,b]=S.session.draft;if(record(a,b)){if(S.session){save();draw()}}};
+ if($('sim'))$('sim').onclick=()=>{const g=S.session.games[S.session.cur];const [a,b]=simScore(g);if(record(a,b)&&S.session){save();draw()}};
+ if($('simall'))$('simall').onclick=()=>{while(S.session){const g=S.session.games[S.session.cur];const [a,b]=simScore(g);record(a,b)}};
+ if($('abandon'))$('abandon').onclick=()=>{S.session=null;S.screen='club';save();draw()};
+ if($('next'))$('next').onclick=()=>{S.players.forEach(p=>{const phi=p.rd/173.7178;p.rd=Math.min(350,Math.sqrt(phi*phi+p.sig*p.sig)*173.7178)});S.week++;S.result=null;S.screen='club';save();draw()};
+}
+draw();
+}
+</script></body></html>
