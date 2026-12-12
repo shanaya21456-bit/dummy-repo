@@ -18,6 +18,11 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # Upstash (and other managed Redis) needs TLS + a password: set REDIS_SSL=true and REDIS_PASSWORD.
+      username: ${REDIS_USERNAME:default}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
       timeout: 500ms
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
@@ -87,7 +92,11 @@ ratedplay:
     confirm-timeout: 10m
     max-points: 15
   kafka:
-    replicas: ${KAFKA_REPLICAS:3}      # set 1 for the local single-broker compose
+    replicas: ${KAFKA_REPLICAS:3}      # set 1 for the local single-broker compose / free-tier Kafka
+    partitions:
+      session: ${KAFKA_PARTITIONS_SESSION:24}   # Aiven free tier caps at 2 — set 2 there
+      booking: ${KAFKA_PARTITIONS_BOOKING:24}   # Aiven free tier caps at 2 — set 2 there
+      rating: ${KAFKA_PARTITIONS_RATING:12}     # Aiven free tier caps at 2 — set 2 there
   outbox:
     batch-size: 200
     poll-interval-ms: 500

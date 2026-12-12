@@ -2,3 +2,5 @@
 .idea/
 *.iml
 .env*
+!.env.example
+backups/

@@ -1,0 +1,8 @@
+# Caddy reverse proxy for the Oracle VM route (D2). Automatic HTTPS via Let's Encrypt.
+# Set API_HOST in .env to the domain pointing at this VM.
+{$API_HOST} {
+	reverse_proxy api:8080
+	encode gzip
+	# Health endpoint is public by design (SecurityConfig permits /actuator/health/**);
+	# keep /actuator/prometheus behind the same proxy only if you scrape it privately.
+}

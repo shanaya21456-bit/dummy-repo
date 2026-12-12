@@ -1,0 +1,41 @@
+# Rated Play API on Fly.io — $0 route (D1 in docs/HOSTING.md).
+# A 512 MB shared-cpu machine is ~$3.69/mo, inside Fly's $5/mo personal-org credit.
+# Deploy: fly launch --no-deploy (once) / fly deploy --config backend/fly.toml
+# Secrets (never in this file): fly secrets set JWT_SECRET=... CHECKIN_SECRET=... \
+#   DB_URL=... DB_USER=... DB_PASSWORD=... REDIS_HOST=... REDIS_PASSWORD=... \
+#   KAFKA_BOOTSTRAP=... STRIPE_API_KEY=... STRIPE_WEBHOOK_SECRET=...
+app = "rated-play-api"
+primary_region = "lhr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  DB_POOL_SIZE = "5"
+  KAFKA_REPLICAS = "1"
+  KAFKA_PARTITIONS_SESSION = "2"
+  KAFKA_PARTITIONS_BOOKING = "2"
+  KAFKA_PARTITIONS_RATING = "2"
+  REDIS_SSL = "true"
+  SPRING_PROFILES_ACTIVE = "prod"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/actuator/health/liveness"
+    timeout = "5s"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512
