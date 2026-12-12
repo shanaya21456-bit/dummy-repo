@@ -37,7 +37,7 @@ public final class Dtos {
             @Min(4) @Max(8) int capacity,
             @Min(1) @Max(20) int totalRounds,
             @Min(0) @Max(100_000) int priceMinor,
-            @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency) {
+            @NotBlank @Pattern(regexp = "[A-Z]{3}") String currency, UUID clubId) {
     }
 
     public record CheckInRequest(@NotBlank String token) {

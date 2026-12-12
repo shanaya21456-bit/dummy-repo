@@ -156,6 +156,28 @@ public class BookingRepository {
                 .param("r", reason).param("b", bookingId).update();
     }
 
+    /** Oldest <6h NO_REFUND cancellation in this session that has not yet been refunded via resale. */
+    public Optional<BookingRow> findResaleCandidate(UUID sessionId, UUID excludeBookingId) {
+        return jdbc.sql("""
+                        SELECT * FROM bookings
+                        WHERE session_id = :s AND id <> :exclude AND state = 'CANCELLED'
+                          AND cancel_outcome = 'NO_REFUND' AND resale_refunded_at IS NULL
+                          AND payment_intent_id IS NOT NULL
+                        ORDER BY updated_at LIMIT 1 FOR UPDATE SKIP LOCKED
+                        """).param("s", sessionId).param("exclude", excludeBookingId)
+                .query(MAPPER).optional();
+    }
+
+    public void markResaleRefund(UUID originalBookingId, UUID resaleBookingId) {
+        jdbc.sql("""
+                        UPDATE bookings SET resale_refunded_at = now(), cancel_outcome = 'FULL_REFUND',
+                            updated_at = now(), version = version + 1
+                        WHERE id = :id
+                        """).param("id", originalBookingId).update();
+        jdbc.sql("UPDATE bookings SET resold_from_booking_id = :orig WHERE id = :id")
+                .param("orig", originalBookingId).param("id", resaleBookingId).update();
+    }
+
     // ---- waitlist ----
 
     public void joinWaitlist(UUID sessionId, UUID playerId) {

@@ -8,6 +8,8 @@ import com.ratedplay.common.Sport;
 import com.ratedplay.discovery.DiscoveryService;
 import com.ratedplay.discovery.SessionCard;
 import com.ratedplay.rating.app.RatingQueryService;
+import com.ratedplay.platform.PlatformService;
+import com.ratedplay.platform.Views;
 import com.ratedplay.rating.app.RatingRepository;
 import com.ratedplay.session.RotationView;
 import com.ratedplay.session.SessionRow;
@@ -48,14 +50,16 @@ public class SessionController {
     private final DiscoveryService discovery;
     private final RatingQueryService ratings;
     private final CheckInTokens checkInTokens;
+    private final PlatformService platform;
 
     public SessionController(SessionService sessions, BookingService bookings, DiscoveryService discovery,
-                             RatingQueryService ratings, CheckInTokens checkInTokens) {
+                             RatingQueryService ratings, CheckInTokens checkInTokens, PlatformService platform) {
         this.sessions = sessions;
         this.bookings = bookings;
         this.discovery = discovery;
         this.ratings = ratings;
         this.checkInTokens = checkInTokens;
+        this.platform = platform;
     }
 
     @GetMapping
@@ -69,19 +73,33 @@ public class SessionController {
     }
 
     @PostMapping
-    public ResponseEntity<SessionRow> create(@AuthenticationPrincipal Jwt jwt,
+    public ResponseEntity<Views.SessionDetail> create(@AuthenticationPrincipal Jwt jwt,
                                              @RequestParam(defaultValue = "BADMINTON") Sport sport,
                                              @Valid @RequestBody Dtos.CreateSessionRequest body) {
         SessionRow created = sessions.create(CurrentUser.id(jwt), new SessionService.CreateSession(sport.name(),
                 body.venueId(), body.courtLabel(), body.startsAt(), body.endsAt(), body.band(), body.mode(),
-                body.capacity(), body.totalRounds(), body.priceMinor(), body.currency()));
+                body.capacity(), body.totalRounds(), body.priceMinor(), body.currency(), body.clubId()));
         return ResponseEntity.created(ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
-                .buildAndExpand(created.id()).toUri()).body(created);
+                .buildAndExpand(created.id()).toUri()).body(platform.sessionDetail(created.id(), CurrentUser.id(jwt)));
     }
 
     @GetMapping("/{sessionId}")
-    public SessionRow get(@PathVariable UUID sessionId) {
-        return sessions.get(sessionId);
+    public Views.SessionDetail get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId) {
+        return platform.sessionDetail(sessionId, CurrentUser.id(jwt));
+    }
+
+    /** Host removes a player mid-session (injury): remaining rounds are re-solved. */
+    @PostMapping("/{sessionId}/players/{playerId}/removal")
+    public RotationView removePlayer(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId,
+                                     @PathVariable UUID playerId) {
+        return sessions.removePlayer(sessionId, CurrentUser.id(jwt), playerId);
+    }
+
+    /** Host adds a late arrival mid-session: remaining rounds are re-solved including them. */
+    @PostMapping("/{sessionId}/players/{playerId}/late-arrival")
+    public RotationView lateArrival(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId,
+                                    @PathVariable UUID playerId) {
+        return sessions.addLateArrival(sessionId, CurrentUser.id(jwt), playerId);
     }
 
     /**

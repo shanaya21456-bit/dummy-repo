@@ -93,9 +93,22 @@ public class GameRepository {
                 .update();
     }
 
+    public void markDisputed(UUID gameId, UUID by, Instant at) {
+        jdbc.sql("""
+                        UPDATE games SET status = 'DISPUTED', disputed_by = :by, disputed_at = :at,
+                            version = version + 1
+                        WHERE id = :id
+                        """).param("by", by).param("at", Jdbc.ts(at)).param("id", gameId).update();
+    }
+
     public void markStatus(UUID gameId, GameStatus status) {
         jdbc.sql("UPDATE games SET status = :st, version = version + 1 WHERE id = :id")
                 .param("st", status.name()).param("id", gameId).update();
+    }
+
+    public int deleteUnplayed(UUID sessionId) {
+        return jdbc.sql("DELETE FROM games WHERE session_id = :s AND status <> 'CONFIRMED'")
+                .param("s", sessionId).update();
     }
 
     public int voidUnplayed(UUID sessionId) {

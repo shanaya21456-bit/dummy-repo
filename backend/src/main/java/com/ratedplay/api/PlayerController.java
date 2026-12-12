@@ -6,6 +6,8 @@ import com.ratedplay.onboarding.OnboardingService;
 import com.ratedplay.rating.app.RatingApplicationService;
 import com.ratedplay.rating.app.RatingQueryService;
 import com.ratedplay.rating.app.RatingRepository;
+import com.ratedplay.platform.PlatformService;
+import com.ratedplay.platform.Views;
 import com.ratedplay.rating.app.RatingView;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -31,12 +33,45 @@ public class PlayerController {
     private final OnboardingService onboarding;
     private final RatingQueryService ratings;
     private final RatingApplicationService ratingWrites;
+    private final PlatformService platform;
 
     public PlayerController(OnboardingService onboarding, RatingQueryService ratings,
-                            RatingApplicationService ratingWrites) {
+                            RatingApplicationService ratingWrites, PlatformService platform) {
         this.onboarding = onboarding;
         this.ratings = ratings;
         this.ratingWrites = ratingWrites;
+        this.platform = platform;
+    }
+
+    @GetMapping("/me")
+    public Views.Me me(@AuthenticationPrincipal Jwt jwt) {
+        return platform.me(CurrentUser.id(jwt));
+    }
+
+    @GetMapping("/me/games")
+    public java.util.List<Views.MyGame> myGames(@AuthenticationPrincipal Jwt jwt) {
+        return platform.myGames(CurrentUser.id(jwt));
+    }
+
+    public record DeviceRequest(@jakarta.validation.constraints.NotBlank String token,
+                                @jakarta.validation.constraints.NotBlank String platform) {
+    }
+
+    @PutMapping("/me/devices")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void registerDevice(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DeviceRequest body) {
+        platform.registerDevice(CurrentUser.id(jwt), body.token(), body.platform());
+    }
+
+    @GetMapping("/{playerId}")
+    public Views.PlayerProfile player(@PathVariable UUID playerId,
+                                      @RequestParam(defaultValue = "BADMINTON") Sport sport) {
+        return platform.player(playerId, sport.name());
+    }
+
+    @GetMapping("/{playerId}/head-to-head")
+    public java.util.List<Views.HeadToHead> headToHead(@PathVariable UUID playerId) {
+        return platform.headToHead(playerId);
     }
 
     /** Idempotent per player and sport: a second call returns 409 ALREADY_ONBOARDED. */

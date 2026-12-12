@@ -19,7 +19,7 @@ public class SessionRepository {
             rs.getDouble("band_min"), rs.getDouble("band_max"), SessionMode.valueOf(rs.getString("mode")),
             rs.getInt("capacity"), rs.getInt("total_rounds"), rs.getInt("price_minor"), rs.getString("currency"),
             rs.getInt("booked_count"), SessionStatus.valueOf(rs.getString("status")), rs.getLong("version"),
-            Jdbc.instant(rs, "completed_at"));
+            Jdbc.instant(rs, "completed_at"), Jdbc.uuid(rs, "club_id"));
 
     private final JdbcClient jdbc;
 
@@ -30,16 +30,16 @@ public class SessionRepository {
     public void insert(SessionRow s) {
         jdbc.sql("""
                         INSERT INTO sessions (id, sport, venue_id, court_label, host_id, city, starts_at, ends_at,
-                            band_min, band_max, mode, capacity, total_rounds, price_minor, currency, status)
+                            band_min, band_max, mode, capacity, total_rounds, price_minor, currency, status, club_id)
                         VALUES (:id, :sport, :venue, :court, :host, :city, :starts, :ends,
-                            :bandMin, :bandMax, :mode, :capacity, :rounds, :price, :currency, :status)
+                            :bandMin, :bandMax, :mode, :capacity, :rounds, :price, :currency, :status, :club)
                         """)
                 .param("id", s.id()).param("sport", s.sport()).param("venue", s.venueId())
                 .param("court", s.courtLabel()).param("host", s.hostId()).param("city", s.city())
                 .param("starts", Jdbc.ts(s.startsAt())).param("ends", Jdbc.ts(s.endsAt()))
                 .param("bandMin", s.bandMin()).param("bandMax", s.bandMax()).param("mode", s.mode().name())
                 .param("capacity", s.capacity()).param("rounds", s.totalRounds()).param("price", s.priceMinor())
-                .param("currency", s.currency()).param("status", s.status().name())
+                .param("currency", s.currency()).param("status", s.status().name()).param("club", s.clubId(), java.sql.Types.OTHER)
                 .update();
     }
 
@@ -100,6 +100,19 @@ public class SessionRepository {
     public List<UUID> activeSeats(UUID sessionId) {
         return jdbc.sql("SELECT player_id FROM session_seats WHERE session_id = :s AND active ORDER BY seat")
                 .param("s", sessionId).query(UUID.class).list();
+    }
+
+    public void deactivateSeat(UUID sessionId, UUID playerId) {
+        jdbc.sql("UPDATE session_seats SET active = false WHERE session_id = :s AND player_id = :p")
+                .param("s", sessionId).param("p", playerId).update();
+    }
+
+    public void addSeat(UUID sessionId, UUID playerId) {
+        jdbc.sql("""
+                        INSERT INTO session_seats (session_id, seat, player_id)
+                        VALUES (:s, (SELECT COALESCE(max(seat), 0) + 1 FROM session_seats WHERE session_id = :s), :p)
+                        ON CONFLICT (session_id, player_id) DO UPDATE SET active = true
+                        """).param("s", sessionId).param("p", playerId).update();
     }
 
     public List<SessionRow> openInCity(String city, String sport, Instant from, Instant to, int limit) {

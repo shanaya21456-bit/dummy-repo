@@ -103,3 +103,9 @@ ratedplay:
   #     username: ${DB_USER}
   #     password: ${DB_PASSWORD}
   #     maximum-pool-size: 30
+  auth:
+    dev-otp: ${DEV_OTP:}
+    jwt-secret: ${JWT_SECRET:}
+    admin-phones: ${ADMIN_PHONES:}
+  notifications:
+    expo-enabled: ${EXPO_PUSH_ENABLED:true}

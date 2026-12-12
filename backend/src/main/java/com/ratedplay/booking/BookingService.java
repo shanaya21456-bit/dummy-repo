@@ -137,6 +137,7 @@ public class BookingService {
             throw ApiException.conflict("ALREADY_BOOKED", "You already have a seat in this session");
         }
         if (free) {
+            refundResoldSeat(booking);
             outbox.write(Topics.BOOKING_EVENTS, "Booking", booking.id(), Events.BOOKING_CONFIRMED,
                     new Events.BookingConfirmed(booking.id(), sessionId, playerId));
         }
@@ -183,6 +184,7 @@ public class BookingService {
 
     private void confirm(BookingRow booking) {
         bookings.updateState(booking.id(), BookingState.CONFIRMED, null);
+        refundResoldSeat(booking);
         outbox.write(Topics.BOOKING_EVENTS, "Booking", booking.id(), Events.BOOKING_CONFIRMED,
                 new Events.BookingConfirmed(booking.id(), booking.sessionId(), booking.playerId()));
     }
@@ -272,6 +274,20 @@ public class BookingService {
         bookings.markWaitlistEntry(entryId, "OFFERED");
         outbox.write(Topics.BOOKING_EVENTS, "Booking", offer.id(), Events.WAITLIST_SEAT_OFFERED,
                 new Events.WaitlistSeatOffered(offer.id(), sessionId, playerId, offerExpires));
+    }
+
+    /**
+     * Spec §4.3: a <6 h cancellation is not refunded unless the seat resells. When a new booking
+     * confirms for a session that has an unrefunded NO_REFUND cancellation, link them and emit a
+     * full-refund cancellation event for the original booking (RefundListener pays it via Stripe).
+     */
+    private void refundResoldSeat(BookingRow resale) {
+        var original = bookings.findResaleCandidate(resale.sessionId(), resale.id());
+        original.ifPresent(orig -> {
+            bookings.markResaleRefund(orig.id(), resale.id());
+            emitCancelled(orig, CancellationPolicy.Outcome.FULL_REFUND);
+            log.info("Seat resold: refunding booking {} via resale {}", orig.id(), resale.id());
+        });
     }
 
     private void emitCancelled(BookingRow b, CancellationPolicy.Outcome outcome) {

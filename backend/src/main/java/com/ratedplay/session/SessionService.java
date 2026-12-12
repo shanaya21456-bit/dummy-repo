@@ -75,7 +75,7 @@ public class SessionService {
 
     public record CreateSession(String sport, UUID venueId, String courtLabel, Instant startsAt, Instant endsAt,
                                 Band band, SessionMode mode, int capacity, int totalRounds, int priceMinor,
-                                String currency) {
+                                String currency, UUID clubId) {
     }
 
     @Transactional
@@ -97,7 +97,7 @@ public class SessionService {
         double bandMax = Double.isInfinite(cmd.band().max()) ? OPEN_BAND_CEILING : cmd.band().max();
         SessionRow row = new SessionRow(UUID.randomUUID(), cmd.sport(), venue.id(), cmd.courtLabel(), hostId,
                 venue.city(), cmd.startsAt(), cmd.endsAt(), bandMin, bandMax, cmd.mode(), cmd.capacity(),
-                cmd.totalRounds(), cmd.priceMinor(), cmd.currency(), 0, SessionStatus.OPEN, 0, null);
+                cmd.totalRounds(), cmd.priceMinor(), cmd.currency(), 0, SessionStatus.OPEN, 0, null, cmd.clubId());
         sessions.insert(row);
         return row;
     }
@@ -183,6 +183,85 @@ public class SessionService {
         bookingService.refundAllForCancelledSession(s);
     }
 
+    /**
+     * Mid-session removal (injury, spec §4.4): the player leaves the roster, unplayed games are
+     * discarded and the remaining rounds are re-solved from confirmed history with the smaller roster.
+     * Confirmed games involving the removed player still count for ratings.
+     */
+    @Transactional
+    public RotationView removePlayer(UUID sessionId, UUID hostId, UUID playerId) {
+        SessionRow s = lockAsHost(sessionId, hostId);
+        if (s.status() != SessionStatus.IN_PROGRESS) {
+            throw ApiException.conflict("SESSION_NOT_LIVE", "Session is " + s.status());
+        }
+        List<UUID> active = sessions.activeSeats(sessionId);
+        if (!active.contains(playerId)) {
+            throw ApiException.conflict("NOT_IN_SESSION", "Player is not in this session");
+        }
+        sessions.deactivateSeat(sessionId, playerId);
+        List<UUID> remaining = sessions.activeSeats(sessionId);
+        if (remaining.size() < ScheduleRequest.MIN_PLAYERS) {
+            games.voidUnplayed(sessionId);
+            complete(sessionId);
+            return rotation(sessionId);
+        }
+        resolveRemaining(s, remaining);
+        return rotation(sessionId);
+    }
+
+    /** Late arrival (spec §4.4): add the player to the roster and re-solve the remaining rounds. */
+    @Transactional
+    public RotationView addLateArrival(UUID sessionId, UUID hostId, UUID playerId) {
+        SessionRow s = lockAsHost(sessionId, hostId);
+        if (s.status() != SessionStatus.IN_PROGRESS) {
+            throw ApiException.conflict("SESSION_NOT_LIVE", "Session is " + s.status());
+        }
+        if (!players.exists(playerId)) {
+            throw ApiException.notFound("Player", playerId);
+        }
+        List<UUID> active = sessions.activeSeats(sessionId);
+        if (active.contains(playerId)) {
+            throw ApiException.conflict("ALREADY_IN_SESSION", "Player is already in this session");
+        }
+        if (active.size() >= ScheduleRequest.MAX_PLAYERS) {
+            throw ApiException.conflict("SESSION_FULL", "A court takes at most 8 players");
+        }
+        sessions.addSeat(sessionId, playerId);
+        resolveRemaining(s, sessions.activeSeats(sessionId));
+        return rotation(sessionId);
+    }
+
+    private void resolveRemaining(SessionRow s, List<UUID> roster) {
+        List<GameRow> all = games.bySession(s.id());
+        List<GameRow> confirmed = all.stream().filter(g -> g.status() == GameStatus.CONFIRMED).toList();
+        int remainingRounds = (int) all.stream().filter(g -> g.status() != GameStatus.CONFIRMED).count();
+        int nextRound = all.stream().mapToInt(GameRow::roundIndex).max().orElse(0) + 1;
+        games.deleteUnplayed(s.id());
+        if (remainingRounds == 0) {
+            return;
+        }
+        if (s.mode() == SessionMode.CLIMB) {
+            List<Round> history = confirmed.stream()
+                    .filter(g -> roster.containsAll(g.teamA()) && roster.containsAll(g.teamB()))
+                    .map(g -> toRound(g, roster)).toList();
+            Round next = ClimbPairing.nextRound(nextRound, roster.size(), history, standingsBySeat(confirmed, roster));
+            games.insertAll(List.of(toGame(s.id(), next, roster)));
+            return;
+        }
+        List<Round> history = confirmed.stream()
+                .filter(g -> roster.containsAll(g.teamA()) && roster.containsAll(g.teamB()))
+                .map(g -> toRound(g, roster)).toList();
+        var schedule = scheduler.schedule(
+                new ScheduleRequest(roster.size(), history.size() + remainingRounds, history, null));
+        List<Round> planned = schedule.rounds().subList(history.size(), schedule.rounds().size());
+        List<GameRow> newGames = new ArrayList<>();
+        for (int i = 0; i < planned.size(); i++) {
+            Round r = planned.get(i);
+            newGames.add(toGame(s.id(), new Round(nextRound + i, r.resting(), r.teamA(), r.teamB()), roster));
+        }
+        games.insertAll(newGames);
+    }
+
     @Transactional(readOnly = true)
     public RotationView rotation(UUID sessionId) {
         SessionRow s = get(sessionId);
@@ -193,12 +272,12 @@ public class SessionService {
             g.teamA().forEach(resting::remove);
             g.teamB().forEach(resting::remove);
             return new RotationView.RoundView(g.roundIndex(), g.id(), g.teamA(), g.teamB(), List.copyOf(resting),
-                    g.status().name(), g.scoreA(), g.scoreB());
+                    g.status().name(), g.scoreA(), g.scoreB(), g.submittedBy());
         }).toList();
         Integer current = all.stream().filter(g -> g.status() != GameStatus.CONFIRMED && g.status() != GameStatus.VOID)
                 .map(GameRow::roundIndex).min(Integer::compare).orElse(null);
         return new RotationView(sessionId, s.status().name(), s.mode().name(), s.totalRounds(), current, bySeat,
-                rounds, standings(all, bySeat));
+                rounds, standings(all, bySeat), players.names(bySeat), s.hostId());
     }
 
     private void complete(UUID sessionId) {

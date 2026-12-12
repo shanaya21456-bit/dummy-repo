@@ -79,7 +79,7 @@ public class ScoreService {
         if (!l.game.involves(playerId) || l.game.onTeamA(playerId) == l.game.onTeamA(l.game.submittedBy())) {
             throw ApiException.forbidden("Only an opponent of the submitter can dispute");
         }
-        games.markStatus(gameId, GameStatus.DISPUTED);
+        games.markDisputed(gameId, playerId, clock.instant());
     }
 
     /** Host decision is final for the session; a post-session dispute queue can still roll back via replay. */
