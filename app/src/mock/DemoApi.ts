@@ -6,6 +6,8 @@ import { bandOf, bandByCode, isEligible, pointsToNextBand, storedBounds, BandCod
 import { ladderSchedule, climbNextRound } from '@/engine/schedule';
 import { seedRating } from '@/engine/questionnaire';
 import { seedDatabase, Db, DbPlayer, DbSession, DbGame } from './seed';
+import { seasonEndRating, seasonWindow, badges, streakWeeks, reliability, packPrice, walletBalance,
+  leagueStandings, hostPayoutMinor, utilisation } from '@/growth';
 
 /** Key-value persistence (AsyncStorage in the app, a Map in tests). */
 export interface KV {
@@ -32,6 +34,15 @@ export class DemoApi implements Api {
   readonly kind = 'demo' as const;
   private db: Db | null = null;
   private loading: Promise<void> | null = null;
+  // Growth state (Phases 2-4 demo parity; in-memory, reset with the demo).
+  private friends = new Map<string, string[]>();
+  private messages = new Map<string, T.SessionMessage[]>();
+  private walletCredits = new Map<string, number>();
+  private packs = new Map<string, number>();
+  private premiumMembers = new Set<string>();
+  private leagues = new Map<string, { id: string; name: string; city: string; band: string; entries: T.LeagueEntry[] }>();
+  private coachMap = new Map<string, T.Coach>();
+  private connect = new Map<string, { stripeAccountId: string; revenueShareBasisPoints: number }>();
 
   constructor(private readonly kv: KV, private readonly now: () => Date = () => new Date(), private readonly latencyMs = 60) {}
 
@@ -535,6 +546,148 @@ export class DemoApi implements Api {
   }, true);
 
   registerPushToken = async () => undefined;
+
+  // ---------- growth (Phases 2-4) ----------
+
+  currentSeason = async () => {
+    const [start, end] = seasonWindow(this.now());
+    return { name: `Season ${start.toISOString().slice(0, 10)}`, startsAt: start.toISOString(), endsAt: end.toISOString(), status: 'ACTIVE' };
+  };
+
+  seasonRating = () => this.run((db) => ({ seasonEndRating: seasonEndRating(this.playerRow(db, this.meId(db)).r) }));
+
+  leaderboard = (city: string | null, bandMin: number) => this.run((db) => Object.values(db.players)
+    .filter((p) => p.r >= bandMin && p.r < bandMin + 100 && (!city || p.city === city))
+    .sort((a, b) => b.r - a.r).slice(0, 50)
+    .map((p): T.LeaderboardEntry => ({ playerId: p.id, displayName: p.name, rating: Math.round(p.r), gamesPlayed: p.n })));
+
+  myBadges = () => this.run((db) => {
+    const me = this.meId(db);
+    const sessions = Object.values(db.sessions).filter((s) => s.status === 'COMPLETED'
+      && Object.values(db.bookings).some((b) => b.sessionId === s.id && b.playerId === me)).length;
+    return badges({ sessionsPlayed: sessions, roundsPlayed: 0, roundsAvailable: 0, winsWithTopPartner: 0, giantKillerWins: 0, sessionsWon: 0, weeksPlayed: 0 });
+  });
+
+  myStreak = () => this.run((db) => {
+    const me = this.meId(db);
+    const weeks = Object.values(db.sessions)
+      .filter((s) => s.status === 'COMPLETED' && Object.values(db.bookings).some((b) => b.sessionId === s.id && b.playerId === me))
+      .map((s) => { const d = new Date(s.startsAt); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; });
+    return { weeks: streakWeeks(weeks) };
+  });
+
+  rateTeammate = async () => undefined;
+
+  teammateSummary = () => this.run((db) => {
+    const p = this.playerRow(db, this.meId(db));
+    return { punctuality: 4.5, sportsmanship: 4.7, levelAccuracy: 4.4, reliability: reliability(0, 0) || p.reliability };
+  });
+
+  sandbagging = async () => ({ flag: null, reason: null });
+
+  addFriend = (friendId: string) => this.run((db) => {
+    const me = this.meId(db);
+    const list = this.friends.get(me) ?? [];
+    if (!list.includes(friendId)) list.push(friendId);
+    this.friends.set(me, list);
+  }, true);
+
+  myFriends = () => this.run((db) => [...(this.friends.get(this.meId(db)) ?? [])]);
+
+  playedWith = () => this.run((db) => {
+    const me = this.meId(db);
+    const others = new Set<string>();
+    Object.values(db.games).filter((g) => [...g.a, ...g.b].includes(me))
+      .forEach((g) => [...g.a, ...g.b].forEach((pid) => { if (pid !== me) others.add(pid); }));
+    return [...others];
+  });
+
+  postMessage = (sessionId: string, body: string) => this.run((db) => {
+    const me = this.meId(db);
+    const m: T.SessionMessage = { id: `m_${id()}`, authorId: me, body, createdAt: this.now().toISOString() };
+    this.messages.set(sessionId, [...(this.messages.get(sessionId) ?? []), m]);
+    return { id: m.id };
+  }, true);
+
+  sessionMessages = (sessionId: string) => this.run(() => [...(this.messages.get(sessionId) ?? [])]);
+
+  referralCode = () => this.run((db) => ({ code: `RP-${this.meId(db).slice(-6).toUpperCase()}` }));
+
+  applyReferral = async () => undefined;
+
+  wallet = () => this.run((db) => ({ balanceMinor: walletBalance([this.walletCredits.get(this.meId(db)) ?? 0]) }));
+
+  buyPack = (singleSeatPriceMinor: number) => this.run((db) => {
+    const me = this.meId(db);
+    const price = packPrice(singleSeatPriceMinor);
+    this.packs.set(me, (this.packs.get(me) ?? 0) + 10);
+    this.walletCredits.set(me, (this.walletCredits.get(me) ?? 0) - price);
+    return { id: `pack_${id()}` };
+  }, true);
+
+  consumePackCredit = () => this.run((db) => {
+    const me = this.meId(db);
+    const left = this.packs.get(me) ?? 0;
+    if (left <= 0) return { consumed: false };
+    this.packs.set(me, left - 1);
+    return { consumed: true };
+  }, true);
+
+  premium = () => this.run((db) => {
+    const active = this.premiumMembers.has(this.meId(db));
+    return { active, freeCancellations: active, guestPassAvailable: active, guestPassesUsedThisMonth: 0 };
+  });
+
+  subscribePremium = () => this.run((db) => { this.premiumMembers.add(this.meId(db)); }, true);
+
+  createLeague = (name: string, city: string, band: string) => this.run(() => {
+    const l = { id: `l_${id()}`, name, city, band, entries: [] as T.LeagueEntry[] };
+    this.leagues.set(l.id, l);
+    return { id: l.id };
+  }, true);
+
+  leagueStandings = (leagueId: string) => this.run(() => leagueStandings(this.leagues.get(leagueId)?.entries ?? []));
+
+  linkConnectAccount = (stripeAccountId: string, revenueShareBasisPoints: number) => this.run((db) => {
+    this.connect.set(this.meId(db), { stripeAccountId, revenueShareBasisPoints });
+  }, true);
+
+  hostPayout = (sessionRevenueMinor: number) => this.run((db) => {
+    const bp = this.connect.get(this.meId(db))?.revenueShareBasisPoints ?? 0;
+    return { payoutMinor: hostPayoutMinor(sessionRevenueMinor, bp) };
+  });
+
+  enrollVerifiedHost = async () => undefined;
+
+  venueDashboard = (venueId: string) => this.run((db) => {
+    const sessions = Object.values(db.sessions).filter((s) => s.venueId === venueId);
+    const booked = sessions.reduce((n, s) => n + Object.values(db.bookings)
+      .filter((b) => b.sessionId === s.id && b.state === 'CONFIRMED').length, 0);
+    return { utilisation: utilisation(booked * 2, Math.max(1, sessions.length * 2), 6), offPeakFillRate: 0, revenueMinor: 0 };
+  });
+
+  blockCourt = async () => ({ id: `cb_${id()}` });
+
+  createCoachProfile = (bio: string, priceMinor: number) => this.run((db) => {
+    const me = this.meId(db);
+    const c: T.Coach = { id: `coach_${id()}`, playerId: me, displayName: db.players[me].name, bio, priceMinor };
+    this.coachMap.set(c.id, c);
+    return { id: c.id };
+  }, true);
+
+  coaches = () => this.run(() => [...this.coachMap.values()]);
+
+  bookCoaching = async () => ({ id: `cbk_${id()}` });
+
+  createPackage = async () => ({ id: `pkg_${id()}` });
+
+  verifyRating = (playerId: string) => this.run((db) => {
+    const p = this.playerRow(db, playerId);
+    return { playerId, rating: Math.round(p.r), band: this.ratingView(p).band, provisional: p.n < 12,
+      token: `demo-${playerId}-${Date.now()}`, expiresAt: new Date(this.now().getTime() + 7 * 86_400_000).toISOString() };
+  });
+
+  checkVerification = async () => ({ valid: true });
 
   // ---------- demo controls ----------
 

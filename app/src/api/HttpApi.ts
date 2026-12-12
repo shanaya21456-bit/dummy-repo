@@ -87,4 +87,47 @@ export class HttpApi implements Api {
   joinSessionRequest = (id: string) => this.call<T.SessionRequest>('POST', `/v1/session-requests/${id}/interest`);
 
   registerPushToken = (token: string, platform: string) => this.call<void>('PUT', '/v1/players/me/devices', { token, platform });
+
+  // Growth (Phases 2-4)
+  currentSeason = () => this.call<T.SeasonView>('GET', '/v1/seasons/current');
+  seasonRating = () => this.call<{ seasonEndRating: number }>('GET', '/v1/players/me/season-rating');
+  leaderboard = (city: string | null, bandMin: number) =>
+    this.call<T.LeaderboardEntry[]>('GET', `/v1/leaderboards?bandMin=${bandMin}${city ? `&city=${encodeURIComponent(city)}` : ''}`);
+  myBadges = () => this.call<string[]>('GET', '/v1/players/me/badges');
+  myStreak = () => this.call<{ weeks: number }>('GET', '/v1/players/me/streak');
+  rateTeammate = (sessionId: string, ratedId: string, punctuality: number, sportsmanship: number, levelAccuracy: number) =>
+    this.call<void>('POST', `/v1/sessions/${sessionId}/teammate-ratings/${ratedId}`, { punctuality, sportsmanship, levelAccuracy });
+  teammateSummary = (id: string) => this.call<T.TeammateSummary>('GET', `/v1/players/${id}/teammate-summary`);
+  sandbagging = (id: string) => this.call<T.SandbaggingView>('GET', `/v1/players/${id}/sandbagging`);
+  addFriend = (friendId: string) => this.call<void>('POST', `/v1/players/me/friends/${friendId}`);
+  myFriends = () => this.call<string[]>('GET', '/v1/players/me/friends');
+  playedWith = () => this.call<string[]>('GET', '/v1/players/me/played-with');
+  postMessage = (sessionId: string, body: string) => this.call<{ id: string }>('POST', `/v1/sessions/${sessionId}/messages`, { body });
+  sessionMessages = (sessionId: string) => this.call<T.SessionMessage[]>('GET', `/v1/sessions/${sessionId}/messages`);
+  referralCode = () => this.call<{ code: string }>('GET', '/v1/players/me/referral-code');
+  applyReferral = (code: string) => this.call<void>('POST', '/v1/players/me/referral', { code });
+  wallet = () => this.call<{ balanceMinor: number }>('GET', '/v1/players/me/wallet');
+  buyPack = (singleSeatPriceMinor: number) => this.call<{ id: string }>('POST', '/v1/players/me/packs', { singleSeatPriceMinor });
+  consumePackCredit = () => this.call<{ consumed: boolean }>('POST', '/v1/players/me/packs/consume');
+  premium = () => this.call<T.PremiumView>('GET', '/v1/players/me/premium');
+  subscribePremium = () => this.call<void>('POST', '/v1/players/me/premium');
+  createLeague = (name: string, city: string, band: string, startsAt: string) =>
+    this.call<{ id: string }>('POST', '/v1/leagues', { name, city, band, startsAt });
+  leagueStandings = (leagueId: string) => this.call<T.LeagueEntry[]>('GET', `/v1/leagues/${leagueId}/standings`);
+  linkConnectAccount = (stripeAccountId: string, revenueShareBasisPoints: number) =>
+    this.call<void>('POST', '/v1/players/me/connect-account', { stripeAccountId, revenueShareBasisPoints });
+  hostPayout = (sessionRevenueMinor: number) =>
+    this.call<{ payoutMinor: number }>('GET', `/v1/players/me/payout?sessionRevenueMinor=${sessionRevenueMinor}`);
+  enrollVerifiedHost = () => this.call<void>('POST', '/v1/players/me/verified-host');
+  venueDashboard = (venueId: string, from: string, to: string) =>
+    this.call<T.VenueDashboard>('GET', `/v1/venues/${venueId}/dashboard?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  blockCourt = (courtId: string, startsAt: string, endsAt: string, reason: string) =>
+    this.call<{ id: string }>('POST', `/v1/courts/${courtId}/blocks`, { startsAt, endsAt, reason });
+  createCoachProfile = (bio: string, priceMinor: number) => this.call<{ id: string }>('POST', '/v1/players/me/coach-profile', { bio, priceMinor });
+  coaches = () => this.call<T.Coach[]>('GET', '/v1/coaches');
+  bookCoaching = (coachId: string, startsAt: string) => this.call<{ id: string }>('POST', `/v1/coaches/${coachId}/bookings`, { startsAt });
+  createPackage = (kind: string, name: string, orgName: string, seats: number, priceMinor: number) =>
+    this.call<{ id: string }>('POST', '/v1/packages', { kind, name, orgName, seats, priceMinor });
+  verifyRating = (playerId: string) => this.call<T.RatingVerification>('GET', `/v1/rating-verifications/${playerId}`);
+  checkVerification = (token: string) => this.call<{ valid: boolean }>('GET', `/v1/rating-verifications/check/${token}`);
 }

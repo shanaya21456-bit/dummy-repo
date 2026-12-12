@@ -63,3 +63,15 @@ export interface SessionRequest {
 }
 
 export type { Answers };
+
+// ---- Growth (Phases 2-4) ----
+export interface SeasonView { name: string; startsAt: string; endsAt: string; status: string }
+export interface LeaderboardEntry { playerId: string; displayName: string; rating: number; gamesPlayed: number }
+export interface TeammateSummary { punctuality: number; sportsmanship: number; levelAccuracy: number; reliability: number }
+export interface SandbaggingView { flag: string | null; reason: string | null }
+export interface PremiumView { active: boolean; freeCancellations: boolean; guestPassAvailable: boolean; guestPassesUsedThisMonth: number }
+export interface LeagueEntry { playerId: string; wins: number; played: number; pointsFor: number; pointsAgainst: number }
+export interface VenueDashboard { utilisation: number; offPeakFillRate: number; revenueMinor: number }
+export interface Coach { id: string; playerId: string; displayName: string; bio: string; priceMinor: number }
+export interface RatingVerification { playerId: string; rating: number; band: string; provisional: boolean; token: string; expiresAt: string }
+export interface SessionMessage { id: string; authorId: string; body: string; createdAt: string }

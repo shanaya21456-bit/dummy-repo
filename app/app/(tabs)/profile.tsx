@@ -68,6 +68,7 @@ export default function Profile() {
         <P small muted>How your number works: Glicko-2, shown Elo-style. Each game blends win or loss (75%) with your share of points (25%), the whole session is applied at once, and established players move at most 60 a session.</P>
       </Card>
       <Row>
+        <Button title="Seasons, badges & wallet" kind="secondary" onPress={() => router.push('/growth')} />
         <Button title="Sign out" kind="secondary" onPress={signOut} />
         {api.demo ? <Button title="Reset demo data" kind="ghost" onPress={async () => { await api.demo!.reset(); qc.clear(); await signOut(); }} /> : null}
       </Row>
